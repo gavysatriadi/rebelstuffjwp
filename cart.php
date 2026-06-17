@@ -25,7 +25,7 @@ if (!empty($cart)) {
     $types = str_repeat('i', count($productIds)); // Semua ID adalah integer 'i'
 
     // Ambil detail produk utama untuk semua item di keranjang sekaligus
-    $stmt = $conn->prepare("SELECT id, name, price FROM products WHERE id IN ($placeholders)");
+    $stmt = $conn->prepare("SELECT id, name, price, stock FROM products WHERE id IN ($placeholders)");
     if ($stmt === false) {
          // Log error jika persiapan statement gagal
          error_log("Error preparing products fetch for cart: " . $conn->error);
@@ -85,6 +85,7 @@ if (!empty($cart)) {
                     'price' => $price,
                     'size' => $size,
                     'qty' => $quantity,
+                    'stock' => isset($product['stock']) ? $product['stock'] : 0,
                     'subtotal' => $subtotal,
                     'image' => $productImages[$productId] ?? 'https://res.cloudinary.com/dohpfdgki/image/upload/q_auto/f_auto/v1779015507/rebelstuff/w98akimzoypiucet7u5u.jpg' // Ambil gambar atau placeholder
                 ];
@@ -205,7 +206,11 @@ $conn->close();
                         </td>
                         <td>Rp <?php echo number_format($item['price'], 0, ',', '.'); ?></td>
                         <td>
-                             <input type="number" class="form-control form-control-sm form-control-qty" value="<?php echo $item['qty']; ?>" min="1">
+                             <input type="number" class="form-control form-control-sm form-control-qty" value="<?php echo $item['qty']; ?>" min="1" data-stock="<?php echo $item['stock']; ?>">
+                             <small class="text-muted d-block mt-1">Stok: <?php echo $item['stock']; ?> pcs</small>
+                             <?php if ($item['qty'] > $item['stock']): ?>
+                                 <span class="text-danger d-block fw-bold" style="font-size: 0.8rem;">Melebihi Stok!</span>
+                             <?php endif; ?>
                              <button class="btn btn-sm btn-outline-secondary mt-1 update-qty-btn" data-cart-item-id="<?php echo htmlspecialchars($cartItemId); ?>">Update</button>
                         </td>
                         <td>Rp <?php echo number_format($item['subtotal'], 0, ',', '.'); ?></td>
@@ -251,57 +256,118 @@ $conn->close();
     document.addEventListener('DOMContentLoaded', function() {
         // --- JavaScript untuk Fungsionalitas Keranjang (akan diimplementasikan nanti) ---
 
-        // Event listener untuk tombol Update Jumlah (Saat Ini Hanya Placeholder)
+        // Event listener untuk tombol Update Jumlah
         document.querySelectorAll('.update-qty-btn').forEach(button => {
             button.addEventListener('click', function() {
                 const cartItemId = this.getAttribute('data-cart-item-id');
                 const newQtyInput = this.closest('tr').querySelector('.form-control-qty');
                 const newQty = parseInt(newQtyInput.value);
+                const stock = parseInt(newQtyInput.getAttribute('data-stock')) || 0;
+
+                if (newQty > stock) {
+                    alert("maaf barang yang anda pesan melebihi dari stok yang tersedia");
+                    return;
+                }
 
                 if (newQty > 0) {
-                    alert('Simulasi: Update kuantitas untuk item ' + cartItemId + ' menjadi ' + newQty);
-                    // >>> Di sini Anda akan menambahkan AJAX call ke PHP untuk update_cart.php <<<
-                    // refresh halaman atau perbarui tampilan keranjang setelah sukses
+                    fetch('update_cart.php', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({ cart_item_id: cartItemId, qty: newQty })
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.success) {
+                            location.reload();
+                        } else {
+                            alert(data.message);
+                        }
+                    })
+                    .catch(err => {
+                        console.error(err);
+                        alert('Gagal memperbarui kuantitas.');
+                    });
                 } else {
                     alert('Jumlah harus lebih dari 0.');
                 }
             });
         });
 
-        // Event listener untuk tombol Hapus Item (Saat Ini Hanya Placeholder)
+        // Event listener untuk tombol Hapus Item
         document.querySelectorAll('.remove-item-btn').forEach(button => {
             button.addEventListener('click', function() {
                 const cartItemId = this.getAttribute('data-cart-item-id');
                  if (confirm('Anda yakin ingin menghapus item ini dari keranjang?')) {
-                    alert('Simulasi: Hapus item ' + cartItemId);
-                    // >>> Di sini Anda akan menambahkan AJAX call ke PHP untuk remove_from_cart.php <<<
-                    // refresh halaman atau hapus baris item dari DOM setelah sukses
+                    fetch('remove_from_cart.php', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({ cart_item_id: cartItemId })
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.success) {
+                            location.reload();
+                        } else {
+                            alert(data.message);
+                        }
+                    })
+                    .catch(err => {
+                        console.error(err);
+                        alert('Gagal menghapus item.');
+                    });
                  }
             });
         });
 
-         // Event listener untuk tombol Hapus Semua Item (Saat Ini Hanya Placeholder)
+         // Event listener untuk tombol Hapus Semua Item
         document.querySelectorAll('.clear-cart-btn').forEach(button => {
             button.addEventListener('click', function() {
                  if (confirm('Anda yakin ingin mengosongkan seluruh keranjang?')) {
-                    alert('Simulasi: Kosongkan keranjang');
-                    // >>> Di sini Anda akan menambahkan AJAX call ke PHP untuk clear_cart.php <<<
-                    // refresh halaman atau arahkan ke halaman keranjang kosong setelah sukses
+                    fetch('clear_cart.php', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        }
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.success) {
+                            location.reload();
+                        } else {
+                            alert(data.message);
+                        }
+                    })
+                    .catch(err => {
+                        console.error(err);
+                        alert('Gagal mengosongkan keranjang.');
+                    });
                  }
             });
         });
 
-        // --- JavaScript untuk Lanjutkan ke Checkout (Akan diimplementasikan nanti) ---
-        // Event listener untuk tombol Lanjutkan ke Checkout (Saat Ini Hanya Placeholder)
-        document.querySelectorAll('.btn-success.w-100').forEach(button => {
-             button.addEventListener('click', function(e) {
-                 // Mencegah aksi default link jika belum diimplementasikan
-                 // e.preventDefault();
-                 alert('Simulasi: Lanjutkan ke proses checkout.');
-                 // >>> Di sini Anda akan mengarahkan pengguna ke halaman checkout atau proses WhatsApp akhir <<<
-                 // Jika ke WhatsApp, Anda perlu merangkum SEMUA item di cartItemsDetails menjadi satu pesan panjang
-             });
-        });
+        // Event listener untuk tombol Lanjutkan ke Checkout
+        const checkoutLink = document.querySelector('a[href="checkout.php"]');
+        if (checkoutLink) {
+            checkoutLink.addEventListener('click', function(e) {
+                let hasExceeded = false;
+                document.querySelectorAll('.form-control-qty').forEach(input => {
+                    const qty = parseInt(input.value) || 0;
+                    const stock = parseInt(input.getAttribute('data-stock')) || 0;
+                    if (qty > stock) {
+                        hasExceeded = true;
+                    }
+                });
+
+                if (hasExceeded) {
+                    e.preventDefault();
+                    alert("maaf barang yang anda pesan melebihi dari stok yang tersedia");
+                }
+            });
+        }
 
 
     });

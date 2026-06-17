@@ -1,6 +1,9 @@
 <?php
 require_once 'koneksi.php';
 
+$error = '';
+$success = '';
+
 // Handle form submit
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $username = trim($_POST['username']);
@@ -11,18 +14,31 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     if (!empty($username) && !empty($email) && !empty($password)) {
         $hashed_password = password_hash($password, PASSWORD_DEFAULT);
 
-        $stmt = $conn->prepare("INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)");
-        $stmt->bind_param("sss", $username, $email, $hashed_password);
+        try {
+            $stmt = $conn->prepare("INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)");
+            $stmt->bind_param("sss", $username, $email, $hashed_password);
 
-        if ($stmt->execute()) {
-            echo "<p style='color:green;'>Registrasi berhasil! Silakan <a href='login.php'>login</a>.</p>";
-        } else {
-            echo "<p style='color:red;'>Error: " . $stmt->error . "</p>";
+            if ($stmt->execute()) {
+                $success = "Registrasi berhasil! Silakan <a href='login.php' class='alert-link'>login di sini</a>.";
+            } else {
+                $error = "Error: " . $stmt->error;
+            }
+            $stmt->close();
+        } catch (mysqli_sql_exception $e) {
+            if ($e->getCode() == 1062) {
+                if (str_contains($e->getMessage(), 'username')) {
+                    $error = "Username '$username' sudah terdaftar! Gunakan username lain.";
+                } elseif (str_contains($e->getMessage(), 'email')) {
+                    $error = "Email '$email' sudah terdaftar! Gunakan email lain.";
+                } else {
+                    $error = "Username atau Email sudah terdaftar!";
+                }
+            } else {
+                $error = "Terjadi kesalahan database: " . $e->getMessage();
+            }
         }
-
-        $stmt->close();
     } else {
-        echo "<p style='color:red;'>Harap isi semua data.</p>";
+        $error = "Harap isi semua data.";
     }
 }
 
@@ -87,10 +103,17 @@ $conn->close();
                         <p class="text-muted">Silakan isi form berikut untuk registrasi</p>
                     </div>
 
-                    <!-- Menampilkan pesan jika ada error -->
-                    <?php if (isset($error)): ?>
+                    <!-- Menampilkan pesan jika ada error atau sukses -->
+                    <?php if (!empty($error)): ?>
                         <div class="alert alert-danger alert-dismissible fade show" role="alert">
                             <?= htmlspecialchars($error) ?>
+                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if (!empty($success)): ?>
+                        <div class="alert alert-success alert-dismissible fade show" role="alert">
+                            <?= $success ?>
                             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                         </div>
                     <?php endif; ?>

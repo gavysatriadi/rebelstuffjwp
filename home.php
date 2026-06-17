@@ -6,7 +6,7 @@ require_once 'koneksi.php';
 
 // --- Mengambil Data Produk ---
 $products = [];
-$result = $conn->query("SELECT * FROM products ORDER BY created_at DESC");
+$result = $conn->query("SELECT p.*, c.name AS category_name FROM products p LEFT JOIN categories c ON p.category_id = c.id ORDER BY p.created_at DESC");
 if ($result) {
      $products = $result->fetch_all(MYSQLI_ASSOC);
      $result->free();
@@ -246,6 +246,7 @@ if ($imageResult) {
                  $productUkuranString = $row['ukuran']; // Ambil string ukuran dari DB
                  $productBahan = htmlspecialchars($row['bahan']);
                  $productDesain = htmlspecialchars($row['desain']);
+                 $productCategory = htmlspecialchars($row['category_name'] ?? '');
 
 
                  // Dapatkan array filename untuk produk ini
@@ -367,6 +368,15 @@ if ($imageResult) {
 
                                         <p><strong>Harga:</strong> <span class="text-primary fw-semibold">Rp <span class="modal-product-price-value"><?php echo number_format($productPrice, 0, ',', '.'); ?></span></span></p>
                                          <span class="modal-product-price-raw" data-price="<?php echo $productPrice; ?>" style="display:none;"></span>
+                                         <p><strong>Stok Tersedia:</strong> 
+                                             <?php if ($row['stock'] < 10): ?>
+                                                 <span class="text-danger fw-bold"><i class="bi bi-exclamation-triangle-fill me-1"></i><?= $row['stock'] ?> pcs (Low Stock!)</span>
+                                             <?php else: ?>
+                                                 <span class="badge bg-secondary"><?= $row['stock'] ?> pcs</span>
+                                             <?php endif; ?>
+                                         </p>
+                                         <span class="product-stock" data-stock="<?php echo $row['stock']; ?>" style="display:none;"></span>
+                                         <p><strong>Kategori:</strong> <?php echo $productCategory ?: '—'; ?></p>
                                         
                                         <p><strong>Bahan:</strong> <?php echo nl2br($productBahan); ?></p>
                                         <p><strong>Deskripsi Singkat:</strong> <?php echo nl2br($productDescription); ?></p>
@@ -444,7 +454,6 @@ document.addEventListener('DOMContentLoaded', function () {
         const waLink = modal.querySelector('.modal-wa-link');
         const addToCartButton = modal.querySelector('.modal-add-to-cart-btn'); // Get the Add to Cart button
 
-
         // Function to update total, WA link state, AND Add to Cart button state
         const updateModalState = () => {
             // Check if all essential elements are found
@@ -471,13 +480,11 @@ document.addEventListener('DOMContentLoaded', function () {
             waLink.innerText = 'Lanjutkan Pemesanan';
             if(addToCartButton) addToCartButton.classList.remove('disabled'); // Enable Add to Cart button
 
-
             const productId = productIdElement.getAttribute('data-id');
             const productName = productNameElement.getAttribute('data-name');
             const rawPrice = parseInt(rawPriceElement.getAttribute('data-price'));
             const qty = parseInt(qtyInput.value) || 1;
             const selectedSize = sizeSelect ? sizeSelect.value : ''; // Get selected size value, empty string if no select element
-
 
             const total = rawPrice * qty;
             totalSpan.innerText = total.toLocaleString('id-ID'); // Format total price
@@ -513,15 +520,36 @@ document.addEventListener('DOMContentLoaded', function () {
             sizeSelect.addEventListener('change', updateModalState);
         }
 
+        // Intercept WA Link click to validate stock
+        if (waLink) {
+            waLink.addEventListener('click', function(e) {
+                const qty = parseInt(qtyInput.value) || 1;
+                const stockElement = modal.querySelector('.product-stock');
+                const stock = stockElement ? parseInt(stockElement.getAttribute('data-stock')) : 0;
+                if (qty > stock) {
+                    e.preventDefault();
+                    alert("maaf barang yang anda pesan melebihi dari stok yang tersedia");
+                }
+            });
+        }
+
         // <<< Add listener for the new Add to Cart button (NEW)
         if (addToCartButton) { // Check if button exists in this modal
-            addToCartButton.addEventListener('click', function() {
+            addToCartButton.addEventListener('click', function(e) {
                 // Capture the data from the modal inputs (validation handled by updateModalState before button is enabled)
                 const productId = productIdElement.getAttribute('data-id');
                 const productName = productNameElement.getAttribute('data-name');
                 const rawPrice = parseInt(rawPriceElement.getAttribute('data-price'));
                 const qty = parseInt(qtyInput.value) || 1;
                 const selectedSize = sizeSelect ? sizeSelect.value : '';
+
+                const stockElement = modal.querySelector('.product-stock');
+                const stock = stockElement ? parseInt(stockElement.getAttribute('data-stock')) : 0;
+                if (qty > stock) {
+                    e.preventDefault();
+                    alert("maaf barang yang anda pesan melebihi dari stok yang tersedia");
+                    return;
+                }
 
                 // --- Kirim data ke add_to_cart.php menggunakan Fetch API ---
                 const itemData = {
@@ -564,10 +592,11 @@ document.addEventListener('DOMContentLoaded', function () {
                              modalInstance.hide();
                          }
 
-
+                        // Reload page to update cart counts in header
+                        location.reload();
                     } else {
                         // Gagal menambahkan produk (misalnya karena validasi di server add_to_cart.php)
-                        alert('Gagal menambahkan produk ke keranjang: ' + (data.message || 'Terjadi kesalahan.'));
+                        alert(data.message || 'Terjadi kesalahan.');
                         console.error('Add to cart failed:', data.message);
                     }
                 })

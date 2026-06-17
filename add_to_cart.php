@@ -27,16 +27,16 @@ if ($productId <= 0 || $quantity <= 0) {
 // --- Koneksi Database (Aktifkan biar validasi jalan) ---
 require_once 'koneksi.php';
 
-$stmt = $conn->prepare("SELECT name, price FROM products WHERE id = ?");
+$stmt = $conn->prepare("SELECT name, price, stock FROM products WHERE id = ?");
 $stmt->bind_param("i", $productId);
 $stmt->execute();
 $result = $stmt->get_result();
 $productDetails = $result->fetch_assoc();
 $stmt->close();
-$conn->close();
 
 if (!$productDetails) {
     echo json_encode(['success' => false, 'message' => 'Produk tidak ditemukan.']);
+    $conn->close();
     exit();
 }
 
@@ -46,9 +46,21 @@ if (!isset($_SESSION['cart'])) {
 }
 
 $cartItemId = $productId . ($size ? '_' . $size : '');
+$existingQty = isset($_SESSION['cart'][$cartItemId]) ? $_SESSION['cart'][$cartItemId]['qty'] : 0;
+$newTotalQty = $existingQty + $quantity;
+
+$pStock = isset($productDetails['stock']) ? intval($productDetails['stock']) : 0;
+if ($newTotalQty > $pStock) {
+    echo json_encode([
+        'success' => false,
+        'message' => 'maaf barang yang anda pesan melebihi dari stok yang tersedia'
+    ]);
+    $conn->close();
+    exit();
+}
 
 if (isset($_SESSION['cart'][$cartItemId])) {
-    $_SESSION['cart'][$cartItemId]['qty'] += $quantity;
+    $_SESSION['cart'][$cartItemId]['qty'] = $newTotalQty;
 } else {
     $_SESSION['cart'][$cartItemId] = [
         'product_id' => $productId,
@@ -58,6 +70,7 @@ if (isset($_SESSION['cart'][$cartItemId])) {
         'qty'        => $quantity
     ];
 }
+$conn->close();
 
 $totalItemsInCart = 0;
 foreach ($_SESSION['cart'] as $item) {
